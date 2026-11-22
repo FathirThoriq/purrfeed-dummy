@@ -1,8 +1,11 @@
 import os
+from dotenv import load_dotenv
+load_dotenv()
 
 from purrfeed import create_app
 
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(host=os.environ.get("HOST", "0.0.0.0"), port=int(os.environ.get("PORT", 5000)), threaded=True)
+    debug_mode = os.getenv("FLASK_ENV") == "development"
+    app.run(host="0.0.0.0", port=5000, debug=debug_mode, threaded=True)
