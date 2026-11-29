@@ -149,6 +149,14 @@ html[data-theme="dark"] .tab[aria-selected="true"] { color: #031816; background:
 .check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; }
 .check input { width: 16px; height: 16px; accent-color: var(--accent); }
 .sensorBadge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: rgba(143, 208, 199, 0.2); border: 1px solid var(--accent); color: var(--accent); font-weight: 700; font-size: 13px; }
+.distanceVisual { display: grid; gap: 7px; margin: 10px 0 4px; }
+.distanceScale { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; }
+.distanceTrack { position: relative; height: 18px; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--mint) 55%, var(--warn)); box-shadow: inset 0 0 0 1px var(--line); }
+.distanceTrack::before, .distanceTrack::after { content: ''; position: absolute; top: -4px; bottom: -4px; width: 1px; background: var(--line); }
+.distanceTrack::before { left: 0; } .distanceTrack::after { right: 0; }
+.distanceMarker { position: absolute; top: 50%; left: 0; width: 18px; height: 28px; border: 3px solid var(--ink); border-radius: 99px; background: var(--glass-strong); transform: translate(-50%, -50%); transition: left .35s var(--ease); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.foodLevelStat .value { margin-top: 8px; }
+.foodWarning { display: inline-flex; align-items: center; gap: 6px; width: fit-content; margin-top: 8px; padding: 7px 10px; border-radius: 9px; color: var(--bad); background: var(--bad-bg); font-size: 13px; font-weight: 700; }
 .frame .empty { display: grid; justify-items: center; gap: 10px; padding: 20px; text-align: center; color: var(--muted); font-weight: 600; }
 .frame .empty .mascot { width: 84px; height: 70px; opacity: .85; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
