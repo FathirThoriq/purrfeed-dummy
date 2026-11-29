@@ -37,7 +37,7 @@ def _headers():
 class Config:
     DATABASE = Path(os.environ.get("PURRFEED_DB", BASE_DIR / "instance" / "feeder.db"))
     MODEL_DIR = Path(os.environ.get("PURRFEED_MODEL_DIR", BASE_DIR / "models"))
-    MODEL_MODES = ("kucing", "anjing")   # satu hewan = satu file models/<hewan>.joblib
+    MODEL_MODES = ("kucing", "anjing")   # kedua mode memakai models/svm.joblib
     MAX_CONTENT_LENGTH = 8 * 1024 * 1024
 
     TANK_CAPACITY_G = 2000.0
