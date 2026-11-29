@@ -384,13 +384,21 @@ def test_waste_servo():
 @api.post("/chat")
 def chat():
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return error("Body harus objek JSON.", 400)
     device, failure = device_or_error(body.get("code"))
     if failure:
         return failure
-    text = str(body.get("pesan") or "").strip()[:300]
+    assert device is not None
+    text = body.get("pesan")
+    if not isinstance(text, str) or len(text) > 2000:
+        return error("Pesan harus teks dengan maksimal 2000 karakter.", 400)
+    text = text.strip()
     if not text:
         return error("Pesan kosong.", 400)
-    return jsonify(assistant.reply(device, text, body.get("riwayat")))
+    item = LATEST.get(device["code"])
+    camera = {"umur_s": max(0, time.time() - item["t"]), "n": item["n"]} if item else None
+    return jsonify(assistant.reply(device, text, body.get("riwayat"), camera=camera))
 
 
 @api.get("/proaktif")

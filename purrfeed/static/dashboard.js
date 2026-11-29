@@ -516,7 +516,7 @@ function bubble(text, me = false, extra = '') {
   $('msgs').append(m); $('msgs').scrollTop = 1e6; icons();
   return m;
 }
-const GREETING = 'Meow! Aku Purr. Tanya soal sisa pakan, pakan terbuang, atau hasil terakhir.';
+const GREETING = 'Mau cek stok, membandingkan riwayat, atau mencari tahu kenapa pakan tidak keluar?';
 const turns = [];
 const READ_KEY = 'pf-read-' + code;
 const readIds = new Set(JSON.parse(localStorage.getItem(READ_KEY) || '[]'));

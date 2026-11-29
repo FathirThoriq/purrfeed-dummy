@@ -90,7 +90,8 @@ def advice(device, events, patterns):
                             "Cek posisi dan cahaya kamera."})
     if patterns["ditahan_target"]:
         out.append({"key": f"ditahan:{today}", "level": "saran",
-                    "teks": f"{patterns['ditahan_target']} kali hewan sasaran ditahan karena confidence rendah."})
+                    "teks": f"{patterns['ditahan_target']} kali hewan sasaran tercatat ditahan. "
+                            "Alasan historis belum tersimpan; periksa confidence dan stok sebelum menyimpulkan."})
     if patterns["tren_pakan_pct"] is not None and abs(patterns["tren_pakan_pct"]) >= 15:
         arah = "naik" if patterns["tren_pakan_pct"] > 0 else "turun"
         out.append({"key": f"tren:{today}", "level": "saran",
