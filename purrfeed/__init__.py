@@ -1,6 +1,6 @@
 from flask import Flask
 
-from . import db
+from . import db, mqtt_sub
 from .config import Config
 from .models import ModelRegistry
 from .routes import api, pages
@@ -18,4 +18,5 @@ def create_app(config=Config):
 
     app.register_blueprint(pages)
     app.register_blueprint(api)
+    mqtt_sub.start()
     return app

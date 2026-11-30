@@ -5,6 +5,6 @@ CLAUDE.md
 .claude/
 .hermes/
 .env
-
+.vscode/
 # venv
 prfd-dmmy/

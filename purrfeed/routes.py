@@ -13,6 +13,7 @@ from PIL import Image
 
 from . import assistant, db, feeder, insights
 from .decision import decide
+from .live import FOOD_LEVEL_STALE_SECONDS, LATEST_FOOD_LEVEL, set_food_level
 from .serial_feeder import trigger_feed_async
 
 pages = Blueprint("pages", __name__)
@@ -20,9 +21,7 @@ api = Blueprint("api", __name__, url_prefix="/api")
 LATEST = {}   # kode alat -> frame + hasil terakhir dari ESP32-CAM (memori)
 SERVO_COMMANDS = {}   # kode alat -> perintah servo untuk ESP32 via HTTP
 LATEST_MOTION = {}    # kode alat -> data deteksi objek HC-SR04 terakhir
-LATEST_FOOD_LEVEL = {}  # kode alat -> jarak sensor level pakan terakhir
 MOTION_COUNTER = 0
-FOOD_LEVEL_STALE_SECONDS = 15.0
 
 def require_api_key(f):
     @wraps(f)
@@ -188,7 +187,7 @@ def food_level():
         return error("distance_cm harus berupa angka.", 400)
     if not code or distance_cm <= 0:
         return error("code dan distance_cm wajib valid.", 400)
-    LATEST_FOOD_LEVEL[code] = {"distance_cm": distance_cm, "ts": time.time(), "code": code}
+    set_food_level(code, distance_cm)
     return jsonify({"status": "ok", "code": code, "distance_cm": distance_cm})
 
 
