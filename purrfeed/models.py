@@ -7,7 +7,7 @@ import joblib
 
 from .features import FEATURE_DIM, FEATURE_VERSION, FeatureExtractor
 
-REQUIRED_KEYS = ("classifier", "target", "tau", "algorithm")
+REQUIRED_KEYS = ("classifier", "tau", "algorithm")
 
 
 @dataclass(frozen=True)
@@ -38,19 +38,17 @@ def validate(bundle, mode):
     dim = getattr(classifier, "n_features_in_", FEATURE_DIM)
     if dim != FEATURE_DIM:
         return f"classifier menerima {dim} fitur, server menghasilkan {FEATURE_DIM}"
-    if bundle["target"] != mode:
-        return f"target model '{bundle['target']}' tidak sama dengan hewan '{mode}'"
-    if str(bundle["target"]) not in {str(c) for c in classifier.classes_}:
-        return f"kelas target '{bundle['target']}' tidak ada di classes_ {list(classifier.classes_)}"
+    if mode not in {str(c) for c in classifier.classes_}:
+        return f"kelas target '{mode}' tidak ada di classes_ {list(classifier.classes_)}"
     if not 0 < float(bundle["tau"]) < 1:
         return f"tau {bundle['tau']} harus di antara 0 dan 1"
     return None
 
 
 class ModelRegistry:
-    """Loads one classifier per animal mode at startup and shares a single feature extractor.
+    """Loads one shared classifier and feature extractor for all animal modes.
 
-    A model file is `<MODEL_DIR>/<mode>.joblib`. A file that fails validation is skipped, not served:
+    The model file is `<MODEL_DIR>/svm.joblib`. A file that fails validation is skipped, not served:
     the reason is kept in `self.rejected` so the dashboard/health endpoint can show it.
     """
 
@@ -65,15 +63,16 @@ class ModelRegistry:
     def load(self):
         self.bundles.clear()
         self.rejected.clear()
-        for mode in self._modes:
-            path = self.model_dir / f"{mode}.joblib"
-            if not path.exists():
-                continue
-            try:
-                bundle = joblib.load(path)
-            except Exception as exc:   # corrupt file, wrong sklearn version, missing class, ...
+        path = self.model_dir / "svm.joblib"
+        if not path.exists():
+            return
+        try:
+            bundle = joblib.load(path)
+        except Exception as exc:   # corrupt file, wrong sklearn version, missing class, ...
+            for mode in self._modes:
                 self.rejected[mode] = f"gagal dibaca: {type(exc).__name__}: {str(exc)[:160]}"
-                continue
+            return
+        for mode in self._modes:
             problem = validate(bundle, mode)
             if problem:
                 self.rejected[mode] = problem
@@ -106,4 +105,4 @@ class ModelRegistry:
         by_class = {str(c): round(float(p), 4) for c, p in zip(classifier.classes_, probabilities)}
         label = max(by_class, key=by_class.get)
         return Prediction(label, by_class[label], by_class, round(elapsed_ms, 1),
-                          bundle["algorithm"], bundle["target"], float(bundle["tau"]), box)
+                          bundle["algorithm"], mode, float(bundle["tau"]), box)

@@ -278,41 +278,76 @@ curl -X POST http://127.0.0.1:5000/api/refill \
 
 Kode 404 bila alat tidak ditemukan.
 
-## Purr Assistant dengan API pribadi
+## Purr Assistant: DeepSeek Flash dan analisis data
 
-Tanpa konfigurasi, chat memakai jawaban aturan (`assistant.rule_reply`). Dengan API kompatibel OpenAI
-(`POST {URL}/chat/completions`), jawaban dibuat LLM dari **persona + data alat**:
+Provider default adalah DeepSeek, model `deepseek-flash`, base URL `https://api.deepseek.com`.
+Klien memakai Chat Completions dengan native tool calling dan thinking dimatikan sesuai contoh
+non-thinking pada dokumentasi resmi DeepSeek (API Guides → Tool Calls). Tidak perlu SDK tambahan.
+Tanpa `DEEPSEEK_API_KEY`, chat tetap memakai jawaban aturan, bukan mencoba key provider lama.
 
-Cara termudah: `cp .env.example .env`, isi `PURRFEED_LLM_URL`, `PURRFEED_LLM_MODEL`, `PURRFEED_LLM_KEY`, lalu
-nyalakan ulang server (`.env` hanya dibaca saat start). `.env` ada di `.gitignore`. Atau lewat shell:
+Untuk pemasangan baru, salin `.env.example` ke `.env` dan isi `DEEPSEEK_API_KEY` secara lokal.
+Jika `.env` sudah ada, **jangan ditimpa**: tambahkan `PURRFEED_LLM_PROVIDER=deepseek`,
+`DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL=deepseek-flash`, dan `DEEPSEEK_BASE_URL=https://api.deepseek.com`.
+Restart server setelah perubahan konfigurasi; `.env` dibaca saat startup dan tidak ikut git.
+URL, model, key, dan header `PURRFEED_LLM_*` lama diabaikan saat provider DeepSeek dipilih,
+agar key lama tidak terkirim ke provider baru. Jangan kirim API key lewat chat.
 
-```bash
-export PURRFEED_LLM_URL=https://api-kamu.example/v1     # boleh sampai /chat/completions
-export PURRFEED_LLM_KEY=...                              # opsional, dikirim sebagai Bearer
-export PURRFEED_LLM_MODEL=nama-model
-export PURRFEED_LLM_HEADERS='{"X-Header": "nilai"}'      # opsional, header tambahan (JSON)
-python app.py                                            # fish: set -x PURRFEED_LLM_URL ...
-```
+Untuk provider kompatibel OpenAI lain, pilih `PURRFEED_LLM_PROVIDER=openai-compatible` lalu isi
+`PURRFEED_LLM_URL`, `PURRFEED_LLM_MODEL`, dan `PURRFEED_LLM_KEY`. Provider tersebut harus mendukung
+native tool calling; jika tidak, analisis akan beralih ke jawaban aturan. Header tambahan tetap
+didukung melalui `PURRFEED_LLM_HEADERS`. `PURRFEED_LLM_SYSTEM_AS_USER=1` hanya untuk gateway lama;
+DeepSeek selalu memakai role system asli.
 
-Opsional: `PURRFEED_LLM_TEMPERATURE` (0,4), `PURRFEED_LLM_MAX_TOKENS` (300), `PURRFEED_LLM_TIMEOUT` (15 dtk),
+Opsional: `PURRFEED_LLM_TEMPERATURE` (0,4), `PURRFEED_LLM_MAX_TOKENS` (1600),
+`PURRFEED_LLM_TIMEOUT` (20 detik per request), `PURRFEED_LLM_TOTAL_TIMEOUT` (60 detik satu chat),
 `PURRFEED_PERSONA` (path file persona).
+
+Pertanyaan yang didukung antara lain:
+- “Berapa kali pakan tercatat keluar kemarin malam?”
+- “Bandingkan pakan minggu ini dengan minggu lalu.”
+- “Tampilkan kejadian ditahan pada tanggal tertentu.”
+- “Kenapa pakan tidak keluar? Apa yang perlu diperiksa?”
+
+LLM memilih fungsi baca data, bukan menulis SQL. `query_history` menerima tanggal awal/akhir
+inklusif, filter waktu (pagi/siang/sore/malam), jenis kejadian, dan batas rincian maksimal 30.
+Agregat dihitung backend dari seluruh catatan yang cocok, bukan hanya rincian yang ditampilkan.
+`compare_periods` membandingkan dua rentang dengan selisih yang dihitung backend. Maksimal 92 hari
+per rentang; tanggal masa depan dan parameter tidak dikenal ditolak. Semua query dibatasi ke alat
+dan mode hewan aktif. Waktu mengikuti jam lokal server, bukan asumsi zona waktu browser.
+Filter malam mencakup 00:00–04:59 dan 19:00–23:59 pada tanggal yang dipilih, bukan otomatis malam
+hingga pagi tanggal berikutnya. Periode ambigu perlu diperjelas dalam percakapan.
+
+`diagnose_feeder` membaca stok tercatat, klasifikasi/kejadian ditahan terbaru, dan umur kiriman
+ESP32-CAM yang diamati server. Kamera yang belum teramati setelah restart berstatus tidak diketahui,
+bukan otomatis rusak. Confidence rendah tidak cukup membuktikan alasan keputusan historis karena
+ambang/alasan historis belum disimpan. Berat keluar dan stok adalah pencatatan/simulasi aplikasi;
+tidak ada konfirmasi fisik servo atau bukti pakan dimakan. Catatan kosong bukan bukti telemetri lengkap.
 
 | File | Fungsi |
 |---|---|
 | `persona.md` | gaya bicara, cakupan, larangan. Dibaca ulang tiap pesan: edit, simpan, langsung berlaku |
 | `purrfeed/insights.py` | "belajar dari data": menghitung pola dari riwayat 7 hari (terbuang per waktu makan, confidence per sumber, tren pakan, hewan sasaran ditahan) + saran otomatis, dikirim ke LLM sebagai blok `DATA ALAT` |
-| `purrfeed/llm.py` | klien API, parsing keluaran JSON `{"teks", "aksi"}`, pembersih (emoji, markdown, nama model) |
+| `purrfeed/assistant_tools.py` | fungsi baca riwayat, perbandingan periode, diagnosis berbasis bukti; validasi argumen dan query terparameterisasi |
+| `purrfeed/assistant.py` | orkestrasi percakapan, maksimal 3 putaran / 6 pemanggilan fungsi, bukti backend pada respons |
+| `purrfeed/llm.py` | klien API dan native tool calls, parsing JSON `{"teks"}`, pembersih keluaran |
 
 Purr hanya **membaca**: menjelaskan data dan memberi saran, tidak menggerakkan servo. Permintaan seperti
 "buang sisa pakan" dijawab bahwa Purr hanya bisa memberi saran.
 
 Pengaman:
-- Angka hanya dari blok `DATA ALAT`; persona melarang mengarang. Bila belum ada data (mis. pakan terbuang),
-  konteks menyuruh model bilang belum ada, bukan menebak.
-- Jawaban yang mengaku "sudah dibuang/diberi" ditolak dan diganti jawaban aturan.
+- Angka disediakan oleh `DATA ALAT` dan fungsi backend. Persona melarang mengarang; ini bukan
+  jaminan matematis bahwa setiap kalimat LLM benar. Respons menyertakan `bukti` hasil fungsi untuk audit.
+- Tidak ada fungsi kontrol perangkat yang tersedia untuk LLM. Permintaan aksi dikenali sebelum
+  memanggil API; pemeriksaan klaim aksi juga diterapkan pada keluaran, bukan satu-satunya pengaman.
 - API mati, timeout, HTTP error, atau balasan kosong/rusak: otomatis jawaban aturan. Respons `/api/chat`
   memuat `sumber` (`llm` / `aturan`).
-- Konteks 6 giliran terakhir ikut dikirim; isi persona dan kunci API tidak pernah dikirim ke browser.
+- Konteks 6 pesan terakhir ikut dikirim (maksimal 6000 karakter per pesan); pesan pengguna maksimal
+  2000 karakter. Jawaban boleh beberapa paragraf/daftar sederhana, maksimal 6000 karakter.
+  Persona dan key API tidak dikirim ke browser. Data ringkasan, pertanyaan, riwayat chat, dan hasil
+  fungsi dikirim ke provider AI yang dipilih; gambar kamera tidak dikirim pada jalur chat ini.
+
+Pengujian (fixture database terpisah, tanpa memanggil DeepSeek atau menggerakkan perangkat):
+` .venv/bin/python -m unittest discover -s tests -v `.
 
 **Inisiatif Purr.** Dashboard memeriksa `/api/proaktif` tiap 30 detik; bila ada hal yang perlu disampaikan, badge
 merah berisi angka muncul di tombol Purr dan pesannya masuk ke chat saat dibuka (stok < 20% / < 10%, perkiraan habis

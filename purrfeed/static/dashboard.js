@@ -52,12 +52,7 @@ function render() {
   $('petStatIcon').setAttribute('data-lucide', device.mode === 'anjing' ? 'dog' : 'cat');
   $('petStatLabel').textContent = device.hewan + ' terdeteksi';
 
-  $('sisa').innerHTML = '';
-  $('sisa').append(`${num(stok.sisa_g)} `, el('small', '', 'g'));
-  $('sisaBar').style.width = Math.min(100, stok.persen) + '%';
-  $('sisaSub').textContent = stok.perkiraan_habis_hari == null
-    ? `${num(stok.persen)}% dari ${num(stok.kapasitas_g)} g`
-    : `${num(stok.persen)}% dari ${num(stok.kapasitas_g)} g · habis ±${num(stok.perkiraan_habis_hari, 0)} hari`;
+
   $('rasio').textContent = ringkasan.rasio_terbuang == null ? '-' : num(ringkasan.rasio_terbuang) + '%';
   $('rasioSub').textContent = ringkasan.rasio_terbuang == null ? 'belum ada data dari alat'
     : `${num(ringkasan.pakan_terbuang_g)} g dari ${num(ringkasan.pakan_keluar_g)} g`;
@@ -366,9 +361,38 @@ $('webcam').addEventListener('loadedmetadata', drawBox);
 navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (camStream) listCameras(); });
 
 /* ---------- kamera: polling ---------- */
+async function pollFoodLevel() {
+  try {
+    const j = await api('/api/food-level?code=' + encodeURIComponent(code));
+    const value = $('foodLevel');
+    const sub = $('foodLevelSub');
+    const warning = $('foodWarning');
+    if (!j.ada) {
+      value.textContent = '-';
+      sub.textContent = 'Sensor belum mengirim data';
+      warning.hidden = true;
+      return;
+    }
+    const distance = Number(j.distance_cm);
+    value.innerHTML = `${num(distance)} <small>cm</small>`;
+    const marker = $('distanceMarker');
+    marker.style.left = `${Math.min(100, Math.max(0, distance))}%`;
+    marker.title = `${num(distance)} cm`;
+    warning.hidden = distance <= 17;
+    sub.textContent = distance > 17
+      ? `Makanan hampir habis · diperbarui ${num(j.umur_s, 0)} detik lalu`
+      : `Jarak aktual · diperbarui ${num(j.umur_s, 0)} detik lalu`;
+  } catch {
+    $('foodLevel').textContent = '-';
+    $('foodLevelSub').textContent = 'Sensor tidak terhubung';
+    $('foodWarning').hidden = true;
+  }
+}
+
 async function poll() {
   try {
     const j = await api('/api/latest?code=' + encodeURIComponent(code));
+    pollFoodLevel();
 
     // Periksa deteksi objek mendekat dari sensor HC-SR04
     if (j.motion && j.motion.id) {
@@ -453,14 +477,25 @@ menu.addEventListener('click', async (e) => {
   } catch (err) { toast(err.message, true); }
 });
 
-/* ---------- isi ulang ---------- */
-$('refill').addEventListener('click', async () => {
+
+$('testWasteServo').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  if (!window.confirm('Jalankan servo pembuangan sekarang? Pastikan area mekanik aman dan tidak ada tangan atau benda yang menghalangi.')) return;
+  button.disabled = true;
   try {
-    const j = await api('/api/refill', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
-    toast(`Tabung diisi, ditambah ${num(j.ditambahkan_g)} g.`);
-    await load();
-  } catch (e) { toast(e.message, true); }
+    const result = await api('/api/servo-test/waste', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    toast(`Perintah tes servo pembuangan dikirim via ${result.transport.toUpperCase()}.`);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    button.disabled = false;
+  }
 });
+
 /* ---------- purr assistant ---------- */
 $('fab').addEventListener('click', () => {
   $('chat').hidden = false;
@@ -481,7 +516,7 @@ function bubble(text, me = false, extra = '') {
   $('msgs').append(m); $('msgs').scrollTop = 1e6; icons();
   return m;
 }
-const GREETING = 'Meow! Aku Purr. Tanya soal sisa pakan, pakan terbuang, atau hasil terakhir.';
+const GREETING = 'Mau cek stok, membandingkan riwayat, atau mencari tahu kenapa pakan tidak keluar?';
 const turns = [];
 const READ_KEY = 'pf-read-' + code;
 const readIds = new Set(JSON.parse(localStorage.getItem(READ_KEY) || '[]'));

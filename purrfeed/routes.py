@@ -20,7 +20,9 @@ api = Blueprint("api", __name__, url_prefix="/api")
 LATEST = {}   # kode alat -> frame + hasil terakhir dari ESP32-CAM (memori)
 SERVO_COMMANDS = {}   # kode alat -> perintah servo untuk ESP32 via HTTP
 LATEST_MOTION = {}    # kode alat -> data deteksi objek HC-SR04 terakhir
+LATEST_FOOD_LEVEL = {}  # kode alat -> jarak sensor level pakan terakhir
 MOTION_COUNTER = 0
+FOOD_LEVEL_STALE_SECONDS = 15.0
 
 def require_api_key(f):
     @wraps(f)
@@ -176,6 +178,32 @@ def motion():
     return jsonify({"capture": True, "code": code, "motion_id": MOTION_COUNTER, "jarak_cm": jarak_cm})
 
 
+@api.post("/food-level")
+def food_level():
+    body = request.get_json(silent=True) or {}
+    code = normalize_code(body.get("code"))
+    try:
+        distance_cm = round(float(body.get("distance_cm")), 1)
+    except (TypeError, ValueError):
+        return error("distance_cm harus berupa angka.", 400)
+    if not code or distance_cm <= 0:
+        return error("code dan distance_cm wajib valid.", 400)
+    LATEST_FOOD_LEVEL[code] = {"distance_cm": distance_cm, "ts": time.time(), "code": code}
+    return jsonify({"status": "ok", "code": code, "distance_cm": distance_cm})
+
+
+@api.get("/food-level")
+def get_food_level():
+    code = normalize_code(request.args.get("code"))
+    info = LATEST_FOOD_LEVEL.get(code)
+    if not info:
+        return jsonify({"ada": False})
+    age = time.time() - info["ts"]
+    return jsonify({"ada": age <= FOOD_LEVEL_STALE_SECONDS,
+                    "distance_cm": info["distance_cm"],
+                    "umur_s": round(age, 1), "code": info["code"]})
+
+
 @api.get("/motion")
 def get_motion():
     """Status gerakan terakhir (untuk polling web dashboard)."""
@@ -321,16 +349,56 @@ def refill():
     return jsonify({"ditambahkan_g": added, "stok": feeder.stock_summary(db.get_device(device["code"]))})
 
 
+@api.post("/servo-test/waste")
+def test_waste_servo():
+    """Trigger one waste-servo test using serial when available, otherwise MQTT."""
+    body = request.get_json(silent=True) or {}
+    code = normalize_code(body.get("code"))
+    if not code or device_for(code) is None:
+        return error("ID alat tidak ditemukan.", 404)
+
+    if current_app.config.get("SERIAL_ENABLED", True):
+        from .serial_feeder import trigger_waste
+        sent = trigger_waste(
+            current_app.config.get("SERIAL_PORT", "COM12"),
+            current_app.config.get("SERIAL_BAUDRATE", 115200),
+        )
+        if sent:
+            return jsonify({"status": "sent", "transport": "serial", "code": code})
+        current_app.logger.warning("Serial COM gagal; mencoba MQTT sebagai fallback untuk %s", code)
+
+    try:
+        mqtt_user = os.getenv("MQTT_USER")
+        auth = {"username": mqtt_user, "password": os.getenv("MQTT_PASS", "")} if mqtt_user else None
+        publish.single(
+            f"purrfeed/{code}/command", payload="DUMP",
+            hostname=os.getenv("MQTT_BROKER_HOST", "20.244.16.50"),
+            port=int(os.getenv("MQTT_BROKER_PORT", "1883")), auth=auth,
+        )
+        return jsonify({"status": "published", "transport": "mqtt", "code": code})
+    except Exception as exc:
+        current_app.logger.warning("Gagal mengirim tes servo pembuangan untuk %s: %s", code, exc)
+        return error("Gagal mengirim perintah servo pembuangan.", 502)
+
+
 @api.post("/chat")
 def chat():
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return error("Body harus objek JSON.", 400)
     device, failure = device_or_error(body.get("code"))
     if failure:
         return failure
-    text = str(body.get("pesan") or "").strip()[:300]
+    assert device is not None
+    text = body.get("pesan")
+    if not isinstance(text, str) or len(text) > 2000:
+        return error("Pesan harus teks dengan maksimal 2000 karakter.", 400)
+    text = text.strip()
     if not text:
         return error("Pesan kosong.", 400)
-    return jsonify(assistant.reply(device, text, body.get("riwayat")))
+    item = LATEST.get(device["code"])
+    camera = {"umur_s": max(0, time.time() - item["t"]), "n": item["n"]} if item else None
+    return jsonify(assistant.reply(device, text, body.get("riwayat"), camera=camera))
 
 
 @api.get("/proaktif")

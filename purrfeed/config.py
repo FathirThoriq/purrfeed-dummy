@@ -37,7 +37,7 @@ def _headers():
 class Config:
     DATABASE = Path(os.environ.get("PURRFEED_DB", BASE_DIR / "instance" / "feeder.db"))
     MODEL_DIR = Path(os.environ.get("PURRFEED_MODEL_DIR", BASE_DIR / "models"))
-    MODEL_MODES = ("kucing", "anjing")   # satu hewan = satu file models/<hewan>.joblib
+    MODEL_MODES = ("kucing", "anjing")   # kedua mode memakai models/svm.joblib
     MAX_CONTENT_LENGTH = 8 * 1024 * 1024
 
     TANK_CAPACITY_G = 2000.0
@@ -51,14 +51,24 @@ class Config:
     SERIAL_BAUDRATE = int(os.environ.get("PURRFEED_SERIAL_BAUDRATE", 115200))
     SERIAL_ENABLED = os.environ.get("PURRFEED_SERIAL_ENABLED", "1") == "1"
 
-    # Purr Assistant: API pribadi kompatibel OpenAI (POST {URL}/chat/completions). Kosong = jawaban aturan.
-    LLM_URL = os.environ.get("PURRFEED_LLM_URL", "")
-    LLM_KEY = os.environ.get("PURRFEED_LLM_KEY", "")
-    LLM_MODEL = os.environ.get("PURRFEED_LLM_MODEL", "")
-    LLM_HEADERS = _headers()
-    # 1 = gateway mengabaikan role "system": persona + data digabung ke pesan user pertama.
-    LLM_SYSTEM_AS_USER = os.environ.get("PURRFEED_LLM_SYSTEM_AS_USER", "1") == "1"
+    # Separate credentials prevent sending an old gateway's key to the new provider.
+    LLM_PROVIDER = os.environ.get("PURRFEED_LLM_PROVIDER", "deepseek")
+    if LLM_PROVIDER == "deepseek":
+        LLM_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+        LLM_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+        LLM_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-flash")
+        LLM_HEADERS = {}
+        LLM_SYSTEM_AS_USER = False
+    elif LLM_PROVIDER == "openai-compatible":
+        LLM_URL = os.environ.get("PURRFEED_LLM_URL", "")
+        LLM_KEY = os.environ.get("PURRFEED_LLM_KEY", "")
+        LLM_MODEL = os.environ.get("PURRFEED_LLM_MODEL", "")
+        LLM_HEADERS = _headers()
+        LLM_SYSTEM_AS_USER = os.environ.get("PURRFEED_LLM_SYSTEM_AS_USER", "1") == "1"
+    else:
+        raise ValueError("PURRFEED_LLM_PROVIDER harus deepseek atau openai-compatible")
     LLM_TEMPERATURE = float(os.environ.get("PURRFEED_LLM_TEMPERATURE", 0.4))
-    LLM_MAX_TOKENS = int(os.environ.get("PURRFEED_LLM_MAX_TOKENS", 300))
-    LLM_TIMEOUT_S = float(os.environ.get("PURRFEED_LLM_TIMEOUT", 15))
+    LLM_MAX_TOKENS = int(os.environ.get("PURRFEED_LLM_MAX_TOKENS", 1600))
+    LLM_TIMEOUT_S = float(os.environ.get("PURRFEED_LLM_TIMEOUT", 20))
+    LLM_TOTAL_TIMEOUT_S = float(os.environ.get("PURRFEED_LLM_TOTAL_TIMEOUT", 60))
     PERSONA_FILE = Path(os.environ.get("PURRFEED_PERSONA", BASE_DIR / "persona.md"))
