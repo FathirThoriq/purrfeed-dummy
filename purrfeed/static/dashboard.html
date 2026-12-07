@@ -21,9 +21,16 @@
   <main class="dash">
     <div class="notes" id="notes"></div>
 
-    <section aria-labelledby="hInput">
-      <h2 id="hInput">Input Gambar</h2>
-      <div class="glass panel">
+    <section class="inputSection" aria-labelledby="hInput">
+      <h2 id="hInput" class="sr">Input Gambar</h2>
+
+      <div class="inputPopup" id="inputPopup" role="dialog" aria-modal="true" aria-labelledby="inputPopupTitle" hidden>
+        <div class="inputPopupBackdrop" data-close-input></div>
+        <div class="glass panel inputPopupPanel">
+          <div class="inputPopupHeader">
+            <div><h2 id="inputPopupTitle">Input Gambar</h2><p>Pilih sumber gambar untuk klasifikasi.</p></div>
+            <button class="iconButton" id="closeInputPopup" type="button" aria-label="Tutup input gambar"><i data-lucide="x" width="18" height="18"></i></button>
+          </div>
         <div class="tabs" role="tablist">
           <button class="tab" role="tab" id="tabUpload" aria-selected="true" aria-controls="paneUpload"><i data-lucide="image" width="16" height="16"></i>Upload Gambar</button>
           <button class="tab" role="tab" id="tabWebcam" aria-selected="false" aria-controls="paneWebcam"><i data-lucide="webcam" width="16" height="16"></i>Webcam</button>
@@ -74,23 +81,38 @@
           </div>
           <div class="result" id="resultCam"></div>
         </div>
+        <button class="sr" id="inputPopupEnd" type="button" aria-label="Akhir dialog input gambar"></button>
+        </div>
       </div>
     </section>
 
     <section aria-labelledby="hStat">
-      <h2 id="hStat">Statistik</h2>
       <div class="stats">
+        <div class="glass sensorMotionCard" id="sensorMotionCard" aria-live="polite">
+          <div class="sensorMotionIcon"><i data-lucide="radar" width="21"></i></div>
+          <div class="sensorMotionContent">
+            <div class="label">Sensor ultrasonik</div>
+            <strong id="sensorMotionTitle">Menunggu objek</strong>
+            <span id="sensorMotionDetail">Belum ada objek mendekat</span>
+            
+          </div>
+          <div class="sensorMotionActions">
+            <button class="sidebarButton sensorInputButton" id="openInputPopup" type="button" aria-haspopup="dialog" aria-controls="inputPopup">
+              <i data-lucide="scan-search" width="14" height="14"></i><span>Input Gambar</span>
+            </button>
+            <span class="sensorMotionState" id="sensorMotionState">Standby</span>
+          </div>
+        </div>
 
         <div class="glass stat foodLevelStat">
-          <div class="label"><i data-lucide="ruler" width="16" height="16"></i>Jarak sensor dispenser</div>
-          <div class="distanceVisual" id="distanceVisual" aria-label="Visualisasi jarak sensor">
-            <div class="distanceScale"><span>100 cm</span><span>75 cm</span><span>50 cm</span><span>25 cm</span><span>0 cm</span></div>
-            <div class="distanceTrack"><span class="distanceMarker" id="distanceMarker"></span></div>
+          <div class="foodMonitorHeader">
+            <div><div class="label"><i data-lucide="package" width="17"></i>Pemantauan Isi Dispenser</div><div class="foodMonitorSubtitle">Monitoring stok pakan secara real-time</div></div>
+            <div class="foodSensorState" id="foodSensorState"><span class="stateDot"></span>Menunggu sensor</div>
           </div>
-          <div class="value" id="foodLevel">-</div>
-          <div class="sub" id="foodLevelSub">Menunggu data sensor</div>
-          <div class="foodWarning" id="foodWarning" hidden><i data-lucide="triangle-alert" width="15" height="15"></i>Makanan hampir habis</div>
-          <button class="btn small" id="testWasteServo" type="button" title="Menggerakkan servo pembuangan selama sekitar 1 detik"><i data-lucide="rotate-cw" width="15" height="15"></i>Tes servo pembuangan</button>
+          <div class="foodMonitorBody">
+            <div class="foodTankSection"><div class="foodTank"><div class="foodTankFill" id="foodTankFill"><div class="foodTankWave"></div></div><div class="foodTankMarks"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div></div><div class="foodTankCaption"><i data-lucide="container" width="14"></i>Kapasitas dispenser</div></div>
+            <div class="foodInfoSection"><div class="foodMainValue"><div class="foodValueLabel">Sisa makanan</div><div class="foodValueNumber" id="foodLevel">--%</div><div class="foodLevelSub" id="foodLevelSub">Menunggu data sensor</div></div><div class="foodMetrics"><div class="foodMetric"><div class="foodMetricIcon"><i data-lucide="ruler" width="17"></i></div><div><span>Jarak sensor</span><strong id="foodDistance">-- cm</strong></div></div><div class="foodMetric"><div class="foodMetricIcon"><i data-lucide="activity" width="17"></i></div><div><span>Kondisi stok</span><strong id="foodCondition">Belum diketahui</strong></div></div><div class="foodMetric"><div class="foodMetricIcon"><i data-lucide="clock" width="17"></i></div><div><span>Pembaruan terakhir</span><strong id="foodUpdated">--</strong></div></div></div><div class="foodWarning" id="foodWarning" hidden><i data-lucide="triangle-alert" width="17"></i><span>Stok makanan hampir habis. Segera isi ulang dispenser.</span></div><div class="foodMonitorFooter"><div class="foodFooterNote"><i data-lucide="radio" width="15"></i>Data dari sensor ultrasonik</div><button class="btn small" id="testWasteServo" type="button" title="Tes servo pembuangan"><i data-lucide="rotate-cw" width="15"></i>Tes servo</button></div></div>
+          </div>
         </div>
         <div class="glass stat s3"><div class="label"><i data-lucide="trending-up" width="16" height="16"></i>Rasio terbuang</div><div class="value" id="rasio">-</div><div class="sub" id="rasioSub"></div></div>
         <div class="glass stat s3"><div class="label"><i data-lucide="scan-line" width="16" height="16"></i>Total klasifikasi</div><div class="value" id="total">-</div></div>
@@ -131,6 +153,37 @@
       <div class="glass hist" id="hist"></div>
     </section>
   </main>
+
+  <button class="fab settingsFab" id="settingsFab" aria-label="Pengaturan"><span class="face"><i data-lucide="settings" width="22" height="22"></i></span><span class="txt">Pengaturan</span></button>
+  <aside class="glass settings" id="settings" hidden aria-label="Pengaturan">
+    <div class="chatHead">
+      <span class="face"><i data-lucide="settings" width="22" height="22"></i></span>
+      <b>Pengaturan</b>
+      <button id="settingsClose" aria-label="Tutup"><i data-lucide="x" width="18" height="18"></i></button>
+    </div>
+    <form class="settingsBody" id="settingsForm" novalidate>
+      <div class="settingsGroup">
+        <h3>Password Alat</h3>
+        <p class="hint" id="settingsPassHint"></p>
+        <label class="field" id="oldPassField">Password Lama
+          <input type="password" id="oldPassword" autocomplete="current-password" maxlength="128">
+        </label>
+        <label class="field">Password Baru
+          <input type="password" id="newPassword" autocomplete="new-password" maxlength="128" placeholder="Kosongkan bila tidak diubah">
+        </label>
+      </div>
+      <fieldset class="pets settingsPets">
+        <legend>Mode Hewan</legend>
+        <label class="pet"><input type="radio" name="settingsMode" value="kucing"><span><i data-lucide="cat"></i>Kucing</span></label>
+        <label class="pet"><input type="radio" name="settingsMode" value="anjing"><span><i data-lucide="dog"></i>Anjing</span></label>
+      </fieldset>
+      <p class="fieldError" id="settingsMsg" role="alert" hidden><i data-lucide="circle-alert" width="16" height="16"></i><span></span></p>
+      <div class="settingsActions">
+        <button class="btn" id="settingsCancel" type="button">Batal</button>
+        <button class="btn primary" id="settingsSave" type="submit"><i data-lucide="save" width="16" height="16"></i>Simpan</button>
+      </div>
+    </form>
+  </aside>
 
   <button class="fab" id="fab"><span class="face"><svg aria-hidden="true"><use href="/mascot-sprite.svg#purrFace"/></svg></span><span class="txt">Purr Assistant</span><span class="badge" id="badge" hidden aria-live="polite"></span></button>
   <aside class="glass chat" id="chat" hidden aria-label="Purr Assistant">

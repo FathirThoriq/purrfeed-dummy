@@ -7,7 +7,7 @@ from pathlib import Path
 from flask import current_app, g
 
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS devices (
     claimed     INTEGER NOT NULL DEFAULT 0,
     capacity_g  REAL    NOT NULL,
     stock_g     REAL    NOT NULL,
-    portion_g   REAL    NOT NULL
+    portion_g   REAL    NOT NULL,
+    password_hash TEXT
 );
 CREATE TABLE IF NOT EXISTS events (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,6 +77,18 @@ def migrate_v3(path):
     print("[purrfeed] database dimigrasi ke skema v4 (sumber 'webcam'), riwayat tetap")
 
 
+def migrate_v4(path):
+    """v4 -> v5 adds the hashed dashboard password column; existing history and devices are kept."""
+    if not path.exists():
+        return
+    with closing(sqlite3.connect(path)) as conn:
+        if conn.execute("PRAGMA user_version").fetchone()[0] != 4:
+            return
+        conn.execute("ALTER TABLE devices ADD COLUMN password_hash TEXT")
+        conn.execute("PRAGMA user_version = 5")
+    print("[purrfeed] database dimigrasi ke skema v5 (password alat), riwayat tetap")
+
+
 def archive_outdated(path):
     """A database from an older schema is moved aside (never deleted); a fresh one is built with demo data."""
     if not path.exists():
@@ -93,6 +106,7 @@ def init_app(app):
     path = Path(app.config["DATABASE"])
     path.parent.mkdir(parents=True, exist_ok=True)
     migrate_v3(path)
+    migrate_v4(path)
     archive_outdated(path)
     with closing(sqlite3.connect(path)) as conn:
         conn.executescript(SCHEMA)
@@ -114,18 +128,23 @@ def get_device(code):
     return get_db().execute("SELECT * FROM devices WHERE code = ?", (code,)).fetchone()
 
 
-def register_device(code, mode):
-    """First contact from a provisioned device (PF-XXXXX): full tank, no history. No-op if it already exists."""
+def register_device(code, mode, password_hash=None):
+    """First contact from a new device: full tank, no history. No-op if it already exists."""
     config = current_app.config
     with get_db() as conn:
-        conn.execute("INSERT OR IGNORE INTO devices(code, mode, claimed, capacity_g, stock_g, portion_g) VALUES (?, ?, 0, ?, ?, ?)",
-                     (code, mode, config["TANK_CAPACITY_G"], config["TANK_CAPACITY_G"], config["PORTION_G"]))
+        conn.execute("INSERT OR IGNORE INTO devices(code, mode, claimed, capacity_g, stock_g, portion_g, password_hash) VALUES (?, ?, 0, ?, ?, ?, ?)",
+                     (code, mode, config["TANK_CAPACITY_G"], config["TANK_CAPACITY_G"], config["PORTION_G"], password_hash))
     return get_device(code)
 
 
 def claim_device(code, mode):
     with get_db() as conn:
         conn.execute("UPDATE devices SET mode = ?, claimed = 1 WHERE code = ?", (mode, code))
+
+
+def set_password(code, password_hash):
+    with get_db() as conn:
+        conn.execute("UPDATE devices SET password_hash = ? WHERE code = ?", (password_hash, code))
 
 
 def record_event(conn, code, kind, grams=0.0, label=None, confidence=None, thumbnail=None,

@@ -35,11 +35,68 @@
         <button class="btn primary" id="btn" type="submit"><i data-lucide="log-in" width="18" height="18"></i>Masuk Dashboard</button>
       </form>
     </main>
+    <div class="loginModal" id="passwordModal" hidden>
+      <form class="glass modalCard" id="passwordForm" novalidate role="dialog" aria-modal="true" aria-labelledby="passwordTitle">
+        <h2 id="passwordTitle">Password Alat</h2>
+        <p class="modalNote" id="passwordNote"></p>
+        <label class="field">Password
+          <span class="inputIcon"><i data-lucide="lock" width="18" height="18"></i>
+            <input type="password" id="passwordInput" autocomplete="current-password" spellcheck="false" maxlength="128"></span>
+        </label>
+        <p class="fieldError" id="passwordMsg" role="alert" hidden><i data-lucide="circle-alert" width="16" height="16"></i><span></span></p>
+        <div class="modalActions">
+          <button class="btn" id="passwordCancel" type="button">Batal</button>
+          <button class="btn primary" id="passwordBtn" type="submit"><i data-lucide="log-in" width="18" height="18"></i>Masuk</button>
+        </div>
+      </form>
+    </div>
   </div>
   <script>
     const msg = document.getElementById('msg');
     const show = (text) => { msg.querySelector('span').textContent = text; msg.hidden = false; };
+    const modal = document.getElementById('passwordModal');
+    const passwordForm = document.getElementById('passwordForm');
+    const passwordInput = document.getElementById('passwordInput');
+    const passwordMsg = document.getElementById('passwordMsg');
+    const passwordBtn = document.getElementById('passwordBtn');
+    let pending = null;
+
+    const showPasswordError = (text) => {
+      passwordMsg.querySelector('span').textContent = text;
+      passwordMsg.hidden = false;
+    };
+
+    const openPassword = (code, mode, unset) => {
+      pending = { code, mode };
+      document.getElementById('passwordTitle').textContent = unset ? 'Buat Password' : 'Password Alat';
+      document.getElementById('passwordNote').textContent = unset
+        ? `ID ${code} sudah terdaftar dan belum punya password. Buat password untuk masuk.`
+        : `ID ${code} sudah terdaftar. Masukkan password untuk masuk.`;
+      passwordInput.autocomplete = unset ? 'new-password' : 'current-password';
+      passwordInput.value = '';
+      passwordMsg.hidden = true;
+      modal.hidden = false;
+      passwordInput.focus();
+    };
+
+    const closePassword = () => { modal.hidden = true; pending = null; };
+
+    const claim = async (code, mode, password) => {
+      const payload = { code, mode };
+      if (password !== undefined) payload.password = password;
+      const r = await fetch('/api/devices/claim', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      });
+      let body = {};
+      try { body = await r.json(); } catch (_) {}
+      return { ok: r.ok, status: r.status, body };
+    };
+
     document.getElementById('code').addEventListener('input', () => { msg.hidden = true; });
+    document.getElementById('passwordCancel').addEventListener('click', closePassword);
+    passwordInput.addEventListener('input', () => { passwordMsg.hidden = true; });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closePassword(); });
+
     document.getElementById('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = document.getElementById('code').value.trim().toUpperCase();
@@ -48,16 +105,34 @@
       const btn = document.getElementById('btn');
       btn.disabled = true;
       try {
-        const r = await fetch('/api/devices/claim', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, mode }),
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error);
+        const res = await claim(code, mode);
+        if (res.status === 401 && res.body.password_required) {
+          openPassword(code, mode, !!res.body.password_unset);
+          return;
+        }
+        if (!res.ok) throw new Error(res.body.error);
         location.href = '/dashboard?code=' + encodeURIComponent(code);
       } catch (err) {
         show(err.message || 'Server tidak terhubung.');
       } finally {
         btn.disabled = false;
+      }
+    });
+
+    passwordForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!pending) return;
+      const password = passwordInput.value;
+      if (!password) { showPasswordError('Password wajib diisi.'); return; }
+      passwordBtn.disabled = true;
+      try {
+        const res = await claim(pending.code, pending.mode, password);
+        if (!res.ok) { showPasswordError(res.body.error || 'Password salah.'); return; }
+        location.href = '/dashboard?code=' + encodeURIComponent(pending.code);
+      } catch (err) {
+        showPasswordError(err.message || 'Server tidak terhubung.');
+      } finally {
+        passwordBtn.disabled = false;
       }
     });
     lucide.createIcons();

@@ -106,8 +106,32 @@ html[data-theme="dark"] .pet input:checked + span { color: #031816; background: 
 .pet input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pet:active span { transform: scale(.97); }
 .fieldError { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 12px; border-radius: 10px; color: var(--bad); background: var(--bad-bg); font-size: 14px; font-weight: 600; }
+.inputIcon input[type="password"] { text-transform: none; letter-spacing: normal; }
+.loginModal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgba(3, 24, 22, .48); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+.modalCard { width: min(400px, 100%); padding: 26px; display: grid; gap: 16px; }
+.modalNote { margin: 0; color: var(--muted); font-size: 14px; }
+.modalActions { display: flex; justify-content: flex-end; gap: 10px; }
 
 /* dashboard */
+.sectionTitle { margin-bottom: 14px; }
+.inputSectionHeader { display: flex; align-items: center; }
+.sidebarButton { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: var(--glass-strong); font-size: 13px; font-weight: 600; }
+.sidebarButton:hover { color: var(--ink); background: var(--soft); }
+.inputPopup { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; }
+.inputPopupBackdrop { position: absolute; inset: 0; background: rgba(3,24,22,.58); backdrop-filter: blur(5px); }
+.inputPopupPanel { position: relative; width: min(1060px,100%); max-height: calc(100vh - 48px); overflow: auto; padding: 22px; animation: pop .22s var(--ease); }
+.inputPopupHeader { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:18px; }
+.inputPopupHeader p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+.iconButton { display:grid; place-items:center; width:38px; height:38px; border:1px solid var(--line); border-radius:11px; background:var(--glass-strong); }
+body.modalOpen { overflow:hidden; }
+.sensorMotionCard { position:relative; grid-column: span 6; display:flex; align-items:center; gap:14px; min-height:94px; padding:18px 20px; padding-right:170px; }
+.sensorMotionActions { position:absolute; top:14px; right:14px; display:flex; align-items:center; gap:8px; flex-direction:column; }
+.sensorMotionIcon { display:grid; place-items:center; width:48px; height:48px; flex:none; border-radius:14px; color:var(--accent); background:var(--soft); }
+.sensorMotionContent { min-width:0; flex:1; }
+.sensorMotionActions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.sensorInputButton { min-height:30px; padding:6px 9px; font-size:12px; }
+@media (max-width: 520px) { .sensorMotionCard { padding-right:20px; padding-top:72px; } .sensorMotionActions { top:14px; right:14px; flex-direction:row; align-items:center; } .sensorInputButton { justify-content:center; } }.sensorMotionContent .label { margin-bottom:3px; }.sensorMotionContent strong,.sensorMotionContent span { display:block; }.sensorMotionContent strong { font:700 17px/1.25 Sora; }.sensorMotionContent span { overflow:hidden; color:var(--muted); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }.sensorMotionState { padding:6px 9px; border-radius:99px; color:var(--muted); background:var(--soft); font-size:11px; font-weight:700; white-space:nowrap; }.sensorMotionCard.active { border-color:var(--accent); background:var(--soft); }.sensorMotionCard.active .sensorMotionIcon,.sensorMotionCard.active .sensorMotionState { color:var(--accent-ink); background:var(--accent); }
+.foodLevelStat { grid-column: span 6; min-height:260px; }.foodMonitorHeader,.foodMonitorFooter { display:flex; align-items:center; justify-content:space-between; gap:14px; }.foodMonitorSubtitle,.foodLevelSub,.foodFooterNote { color:var(--muted); font-size:12px; }.foodSensorState,.foodFooterNote { display:inline-flex; align-items:center; gap:7px; color:var(--muted); font-size:12px; font-weight:600; }.stateDot { width:8px; height:8px; border-radius:50%; background:var(--muted); }.stateDot.online { background:#2D9B74; }.foodMonitorBody { display:grid; grid-template-columns:150px 1fr; gap:24px; align-items:center; margin-top:22px; }.foodTankSection { display:grid; justify-items:center; gap:8px; }.foodTank { position:relative; width:92px; height:150px; overflow:hidden; border:2px solid var(--line); border-radius:18px 18px 24px 24px; background:var(--soft); }.foodTankFill { position:absolute; right:0; bottom:0; left:0; height:0; overflow:hidden; background:linear-gradient(180deg,var(--mint),var(--accent)); transition:height .5s var(--ease); }.foodTankWave { position:absolute; top:-5px; left:-20%; width:140%; height:12px; border-radius:50%; background:rgba(255,255,255,.3); }.foodTankMarks { position:absolute; top:8px; right:7px; bottom:8px; display:flex; flex-direction:column; justify-content:space-between; color:var(--muted); font-size:9px; font-weight:700; }.foodTankCaption { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; }.foodInfoSection { min-width:0; }.foodValueLabel,.foodMetric span { color:var(--muted); font-size:12px; }.foodValueNumber { font:700 38px/1.1 Sora; }.foodMetrics { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:18px; }.foodMetric { display:flex; align-items:center; gap:8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--glass-strong); }.foodMetricIcon { display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:9px; color:var(--accent); background:var(--soft); }.foodMetric strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }.foodWarning { display:inline-flex; align-items:center; gap:6px; width:fit-content; margin-top:12px; padding:7px 10px; border-radius:9px; color:var(--bad); background:var(--bad-bg); font-size:13px; font-weight:700; }.foodMonitorFooter { margin-top:16px; }.historyLimitNote { margin:12px 0 8px; padding-top:10px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; font-weight:600; text-align:center; }
 .dashHeader { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 28px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
 html[data-theme="light"] .dashHeader { background: linear-gradient(90deg, rgba(0, 70, 67, .95), rgba(10, 107, 100, .92)); color: #F0EDE5; border-bottom-color: transparent; }
 html[data-theme="light"] .dashHeader .mascot { color: #F0EDE5; }
@@ -270,6 +294,17 @@ html[data-theme="dark"] .msg.me { color: #031816; background: linear-gradient(13
 .chatForm .btn { padding: 0 14px; }
 
 .fab { position: fixed; }
+.settingsFab { left: 22px; right: auto; }
+.settingsFab .face svg, .settings .face svg { fill: none; stroke: currentColor; }
+.settings { position: fixed; left: 22px; bottom: 22px; z-index: 40; width: min(400px, calc(100vw - 28px)); max-height: min(640px, calc(100vh - 44px)); display: grid; grid-template-rows: auto 1fr; overflow: hidden; background: var(--bg); transform-origin: bottom left; animation: pop .25s var(--ease); }
+html[data-theme="dark"] .settings { background: #052421; }
+.settingsBody { overflow-y: auto; padding: 16px; display: grid; gap: 18px; }
+.settingsGroup { display: grid; gap: 10px; }
+.settingsGroup h3 { font: 600 13px "Plus Jakarta Sans"; color: var(--muted); }
+.settings .hint { margin: 0; color: var(--muted); font-size: 12px; }
+.settingsGroup .field input { width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass-strong); color: var(--ink); font: 500 14px "Plus Jakarta Sans"; }
+.settingsPets .pet span { padding: 12px 8px; }
+.settingsActions { display: flex; justify-content: flex-end; gap: 10px; }
 .badge {
   position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center;
   border-radius: 11px; color: #fff; background: #C8372D; font: 700 12px/1 "Plus Jakarta Sans"; border: 2px solid var(--bg);
