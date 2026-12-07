@@ -96,9 +96,16 @@ Buka http://127.0.0.1:5000, masukkan ID alat, pilih **Kucing** atau **Anjing**, 
 
 Semua ID mulai dengan tabung penuh (2.000 g) dan tanpa riwayat. Hewan dipilih ulang tiap masuk.
 
-Kode `PF-XXXXX` dari halaman setup ESP32-CAM (`~/Arduino/purrfeed_provisioning`) tidak perlu didaftarkan:
-server mendaftarkannya otomatis saat foto pertama masuk atau saat kode itu dipakai login.
-Format: `PF-` + 5 karakter dari `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`; format lain tetap ditolak.
+Saat **Masuk Dashboard**:
+
+- ID yang belum ada di database langsung didaftarkan dan boleh masuk tanpa password;
+- ID yang sudah ada memunculkan jendela password. Password dicek ke database sebelum masuk;
+- ID lama yang belum punya password (mis. data seed) meminta password dibuat saat login pertama.
+  Password disimpan sebagai hash (Werkzeug), bukan teks biasa.
+
+Kode `PF-XXXXX` dari halaman setup ESP32-CAM (`~/Arduino/purrfeed_provisioning`) juga bisa dipakai login:
+server mendaftarkannya otomatis bila belum ada. Format: `PF-` + 5 karakter dari
+`23456789ABCDEFGHJKLMNPQRSTUVWXYZ`.
 
 Variabel lingkungan opsional: `PORT` (default 5000), `HOST` (default 127.0.0.1; pakai `0.0.0.0` agar bisa
 diakses perangkat lain di Wi-Fi yang sama), `PURRFEED_DB`, `PURRFEED_MODEL_DIR`.
@@ -159,6 +166,7 @@ Semua balasan berupa JSON. Error selalu berbentuk `{"error": "pesan"}` dengan ko
 |---|---|---|
 | GET | `/api/health` | status server dan model yang siap |
 | POST | `/api/devices/claim` | daftarkan ID alat dan pilih hewan |
+| POST | `/api/devices/settings` | ubah password dan mode hewan dari halaman pengaturan |
 | GET | `/api/dashboard?code=…` | semua data dashboard satu alat |
 | POST | `/api/predict` | klasifikasi foto + keputusan pakan (`source`: `esp32cam`/`upload`/`webcam`) |
 | GET | `/api/latest`, `/api/latest.jpg` | frame + hasil terakhir ESP32-CAM (polling dashboard) |
@@ -181,12 +189,17 @@ curl http://127.0.0.1:5000/api/health
 
 ### POST /api/devices/claim
 
-Body JSON: `code` (wajib, tidak peka huruf besar/kecil), `mode` (`kucing` | `anjing`, default `kucing`).
+Body JSON: `code` (wajib, tidak peka huruf besar/kecil), `mode` (`kucing` | `anjing`, default `kucing`),
+`password` (wajib bila ID sudah terdaftar dan sudah punya password).
 
 ```bash
 curl -X POST http://127.0.0.1:5000/api/devices/claim \
-     -H "Content-Type: application/json" -d '{"code": "FEED-0001", "mode": "kucing"}'
+     -H "Content-Type: application/json" -d '{"code": "FEED-0001", "mode": "kucing", "password": "rahasia"}'
 ```
+
+ID baru langsung dibuat tanpa password dan boleh masuk. ID yang sudah ada membalas HTTP 401 dengan
+`password_required: true`; kirim ulang dengan `password`. ID lama tanpa password memakai password
+yang dikirim sebagai password pertamanya.
 
 ```json
 {"device": {"code": "FEED-0001", "mode": "kucing", "kapasitas_g": 2000.0, "sisa_g": 1306.4,
@@ -195,7 +208,24 @@ curl -X POST http://127.0.0.1:5000/api/devices/claim \
 
 | Kode | Kapan |
 |---|---|
-| 400 | `mode` bukan `kucing` / `anjing` |
+| 400 | `mode` bukan `kucing` / `anjing`, atau password lebih dari 128 karakter |
+| 401 | password diperlukan atau password salah (`password_required: true`) |
+
+### POST /api/devices/settings
+
+Body JSON: `code`, `mode` (`kucing` | `anjing`), `old_password` (wajib bila mengganti password
+pada alat yang sudah punya password), `new_password` (opsional; bila kosong password tidak diubah).
+
+```bash
+curl -X POST http://127.0.0.1:5000/api/devices/settings \
+     -H "Content-Type: application/json" \
+     -d '{"code": "FEED-0001", "mode": "anjing", "old_password": "rahasia", "new_password": "baru123"}'
+```
+
+| Kode | Kapan |
+|---|---|
+| 400 | mode tidak valid, password lama kosong, atau password baru lebih dari 128 karakter |
+| 401 | password lama salah |
 | 404 | kode alat tidak ditemukan |
 
 ### POST /api/predict
@@ -358,10 +388,10 @@ disimpan di browser. Tombol tempat sampah di header chat membersihkan percakapan
 
 | Tabel | Kolom |
 |---|---|
-| `devices` | `code` (PK), `mode`, `claimed`, `capacity_g`, `stock_g`, `portion_g` |
+| `devices` | `code` (PK), `mode`, `claimed`, `capacity_g`, `stock_g`, `portion_g`, `password_hash` |
 | `events` | `id`, `code`, `ts`, `kind` (`beri`/`tahan`/`isi_ulang`; `buang` untuk laporan sisa dari alat), `grams`, `label`, `confidence`, `thumbnail`, `mode`, `source` (`esp32cam`/`upload`/`webcam`/`servo`/`sistem`), `elapsed_ms`, `ref_id` |
 
-Skema v4: database dengan skema lebih lama dimigrasi (v3 ke v4 tanpa kehilangan riwayat) atau dipindah ke
+Skema v5: database dengan skema lebih lama dimigrasi (v3 ke v4, v4 ke v5 tanpa kehilangan riwayat) atau dipindah ke
 `instance/feeder.db.v<versi>-<waktu>.bak` dan dibuat ulang tanpa riwayat.
 
 ## Ke alat asli (ESP32-CAM + 2 servo)

@@ -35,6 +35,7 @@ def device_json(device, registry):
         "porsi_g": device["portion_g"],
         "model_tersedia": registry.available(device["mode"]),
         "model_masalah": registry.rejected.get(device["mode"]),
+        "punya_password": bool(device["password_hash"]),
     }
 
 

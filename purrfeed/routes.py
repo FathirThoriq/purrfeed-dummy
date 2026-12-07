@@ -10,6 +10,7 @@ import hmac
 from functools import wraps
 from flask import Blueprint, Response, current_app, jsonify, request
 from PIL import Image
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import assistant, db, feeder, insights
 from .decision import decide
@@ -70,6 +71,12 @@ def is_image(data):
 
 
 PROVISIONED_CODE = re.compile(r"PF-[2-9A-HJ-NP-Z]{5}")   # dibuat firmware provisioning ESP32-CAM
+DEVICE_CODE = re.compile(r"[A-Z0-9][A-Z0-9-]{0,19}")
+
+
+def password_required(unset):
+    message = "Buat password untuk ID alat ini." if unset else "Masukkan password untuk ID alat ini."
+    return jsonify({"error": message, "password_required": True, "password_unset": unset}), 401
 
 
 def device_for(code, mode="kucing"):
@@ -114,12 +121,63 @@ def claim_device():
     body = request.get_json(silent=True) or {}
     code = normalize_code(body.get("code"))
     mode = body.get("mode", "kucing")
+    if not DEVICE_CODE.fullmatch(code):
+        return error("ID alat harus 1-20 karakter huruf, angka, atau tanda hubung.", 400)
     if mode not in registry().modes:
         return error(f"Mode harus salah satu dari {registry().modes}.", 400)
-    if device_for(code, mode) is None:
-        return error("ID alat tidak ditemukan.", 404)
+
+    password = body.get("password")
+    if password is not None:
+        if not isinstance(password, str) or not password or len(password) > 128:
+            return error("Password harus 1-128 karakter.", 400)
+
+    device = db.get_device(code)
+    if device is None:
+        # ID baru: langsung didaftarkan dan boleh masuk tanpa password.
+        device = db.register_device(code, mode, generate_password_hash(password) if password else None)
+        if device is None:
+            return error("ID alat tidak ditemukan.", 404)
+    elif not device["password_hash"]:
+        # ID lama tanpa password: password yang dikirim menjadi password pertamanya.
+        if not password:
+            return password_required(unset=True)
+        db.set_password(code, generate_password_hash(password))
+    elif not password:
+        return password_required(unset=False)
+    elif not check_password_hash(device["password_hash"], password):
+        return jsonify({"error": "Password salah.", "password_required": True, "password_unset": False}), 401
+
     db.claim_device(code, mode)
     return jsonify({"device": feeder.device_json(db.get_device(code), registry())})
+
+
+@api.post("/devices/settings")
+def device_settings():
+    body = request.get_json(silent=True) or {}
+    device, failure = device_or_error(body.get("code"))
+    if failure:
+        return failure
+    mode = body.get("mode", device["mode"])
+    if mode not in registry().modes:
+        return error(f"Mode harus salah satu dari {registry().modes}.", 400)
+
+    new_password = body.get("new_password")
+    if new_password in (None, ""):
+        new_password = None
+    elif not isinstance(new_password, str) or len(new_password) > 128:
+        return error("Password baru harus 1-128 karakter.", 400)
+
+    if new_password is not None and device["password_hash"]:
+        old_password = body.get("old_password")
+        if not isinstance(old_password, str) or not old_password:
+            return error("Password lama wajib diisi.", 400)
+        if not check_password_hash(device["password_hash"], old_password):
+            return error("Password lama salah.", 401)
+
+    if new_password is not None:
+        db.set_password(device["code"], generate_password_hash(new_password))
+    db.claim_device(device["code"], mode)
+    return jsonify({"device": feeder.device_json(db.get_device(device["code"]), registry())})
 
 
 @api.get("/dashboard")
