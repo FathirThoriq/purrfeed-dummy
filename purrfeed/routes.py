@@ -14,7 +14,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import assistant, db, feeder, insights
 from .decision import decide
-from .live import FOOD_LEVEL_STALE_SECONDS, LATEST_FOOD_LEVEL, set_food_level
+from .live import FOOD_LEVEL_STALE_SECONDS, LATEST_FOOD_LEVEL, LATEST_OBJECT_DISTANCE, set_food_level
 from .serial_feeder import trigger_feed_async
 
 pages = Blueprint("pages", __name__)
@@ -278,6 +278,18 @@ def get_motion():
     })
 
 
+@api.get("/object-distance")
+def get_object_distance():
+    code = normalize_code(request.args.get("code"))
+    info = LATEST_OBJECT_DISTANCE.get(code)
+    if not info:
+        return jsonify({"ada": False})
+    age = time.time() - info["ts"]
+    return jsonify({"ada": age <= 15.0,
+                    "distance_cm": info["distance_cm"],
+                    "umur_s": round(age, 1), "code": info["code"]})
+
+
 @api.get("/command")
 def get_command():
     """Polling perintah servo untuk ESP32 (HTTP polling fallback)."""
@@ -373,13 +385,15 @@ def latest():
     motion_info = None
     if m:
         umur = time.time() - m["ts"]
-        if umur <= 25.0:
-            motion_info = {
-                "id": m["id"],
-                "jarak_cm": m["jarak_cm"],
-                "umur_s": round(umur, 1),
-                "code": m["code"],
-            }
+        # Tetap kirim jarak terakhir agar dashboard dapat menampilkan
+        # pembacaan aktual meskipun status deteksi sudah standby.
+        motion_info = {
+            "id": m["id"],
+            "ada": umur <= 25.0,
+            "jarak_cm": m["jarak_cm"],
+            "umur_s": round(umur, 1),
+            "code": m["code"],
+        }
     res: dict[str, object] = {"motion": motion_info}
     if item is None:
         res["ada"] = False
