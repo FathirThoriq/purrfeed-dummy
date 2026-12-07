@@ -496,8 +496,75 @@ $('testWasteServo').addEventListener('click', async (event) => {
   }
 });
 
+/* ---------- pengaturan ---------- */
+const settings = $('settings');
+function showSettingsError(text) {
+  const box = $('settingsMsg');
+  box.querySelector('span').textContent = text;
+  box.hidden = false;
+}
+function openSettings() {
+  if (!DATA) { toast('Data alat belum siap.', true); return; }
+  const hasPassword = !!DATA.device.punya_password;
+  $('chat').hidden = true;
+  $('oldPassField').hidden = !hasPassword;
+  $('settingsPassHint').textContent = hasPassword
+    ? 'Masukkan password lama untuk mengganti password.'
+    : 'Alat ini belum punya password. Buat password baru.';
+  $('newPassword').placeholder = hasPassword ? 'Kosongkan bila tidak diubah' : 'Masukkan password baru';
+  $('oldPassword').value = '';
+  $('newPassword').value = '';
+  $('settingsMsg').hidden = true;
+  document.querySelectorAll('input[name=settingsMode]').forEach((radio) => {
+    radio.checked = radio.value === DATA.device.mode;
+  });
+  settings.hidden = false;
+  (hasPassword ? $('oldPassword') : $('newPassword')).focus();
+  icons();
+}
+function closeSettings() {
+  settings.hidden = true;
+  $('settingsMsg').hidden = true;
+}
+$('settingsFab').addEventListener('click', openSettings);
+$('settingsClose').addEventListener('click', closeSettings);
+$('settingsCancel').addEventListener('click', closeSettings);
+$('oldPassword').addEventListener('input', () => { $('settingsMsg').hidden = true; });
+$('newPassword').addEventListener('input', () => { $('settingsMsg').hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !settings.hidden) closeSettings(); });
+$('settingsForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!DATA) return;
+  const mode = document.querySelector('input[name=settingsMode]:checked')?.value;
+  if (!mode) { showSettingsError('Pilih mode hewan.'); return; }
+  const oldPassword = $('oldPassword').value;
+  const newPassword = $('newPassword').value;
+  if (newPassword && DATA.device.punya_password && !oldPassword) {
+    showSettingsError('Password lama wajib diisi.');
+    return;
+  }
+  const btn = $('settingsSave');
+  btn.disabled = true;
+  try {
+    const body = { code, mode };
+    if (oldPassword) body.old_password = oldPassword;
+    if (newPassword) body.new_password = newPassword;
+    await api('/api/devices/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    closeSettings();
+    toast('Pengaturan disimpan.');
+    await load();
+  } catch (err) {
+    showSettingsError(err.message || 'Gagal menyimpan pengaturan.');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 /* ---------- purr assistant ---------- */
 $('fab').addEventListener('click', () => {
+  settings.hidden = true;
   $('chat').hidden = false;
   showPending();
   $('msgs').scrollTop = 1e6; $('chatInput').focus();
