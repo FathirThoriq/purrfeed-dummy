@@ -9,6 +9,30 @@ icons();
 window.addEventListener('pf-theme', drawCharts);
 
 let DATA = null, SOURCE = 'all', lastN = 0, uploadURL = null;
+const inputPopup = $('inputPopup'), openInputPopup = $('openInputPopup'), closeInputPopup = $('closeInputPopup');
+let inputPopupReturnFocus = null;
+function setInputPopup(open) {
+  if (!inputPopup) return;
+  inputPopup.hidden = !open;
+  document.body.classList.toggle('modalOpen', open);
+  if (open) { inputPopupReturnFocus = document.activeElement; closeInputPopup?.focus(); }
+  else inputPopupReturnFocus?.focus();
+}
+openInputPopup?.addEventListener('click', () => setInputPopup(true));
+closeInputPopup?.addEventListener('click', () => setInputPopup(false));
+inputPopup?.querySelector('[data-close-input]')?.addEventListener('click', () => setInputPopup(false));
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && inputPopup && !inputPopup.hidden) setInputPopup(false); });
+
+const HISTORY_LIMIT = 8;
+function renderMotion(motion) {
+  const card = $('sensorMotionCard'), title = $('sensorMotionTitle'), detail = $('sensorMotionDetail'), state = $('sensorMotionState');
+  if (!card || !title || !detail || !state) return;
+  const active = Boolean(motion?.ada);
+  card.classList.toggle('active', active);
+  title.textContent = active ? 'Objek mendekat' : 'Menunggu objek';
+  detail.textContent = active && motion.jarak_cm != null ? `Jarak terdeteksi ${num(motion.jarak_cm)} cm` : 'Belum ada objek mendekat';
+  state.textContent = active ? 'Terdeteksi' : 'Standby';
+}
 
 function el(tag, cls, ...children) {
   const n = document.createElement(tag);
@@ -144,7 +168,8 @@ function lineSVG(rows, labels) {
 const dayKey = (ts) => ts.slice(0, 10);
 const hari = (key) => new Date(key + 'T12:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' });
 function renderHistory() {
-  const rows = DATA.riwayat.filter((r) => SOURCE === 'all' || r.sumber === SOURCE);
+  const allRows = DATA.riwayat.filter((r) => SOURCE === 'all' || r.sumber === SOURCE);
+  const rows = allRows.slice(0, HISTORY_LIMIT);
   const host = $('hist');
   host.innerHTML = '';
   if (!rows.length) { host.append(el('p', 'emptyList', DATA.riwayat.length ? 'Tidak ada riwayat dari sumber ini.' : 'Belum ada klasifikasi. Upload gambar atau tunggu kiriman ESP32-CAM.')); return; }
@@ -153,6 +178,7 @@ function renderHistory() {
     if (dayKey(r.ts) !== lastDay) { lastDay = dayKey(r.ts); host.append(el('h3', '', hari(lastDay))); }
     host.append(historyItem(r));
   });
+  if (allRows.length > HISTORY_LIMIT) host.append(el('p', 'historyLimitNote', `Menampilkan ${HISTORY_LIMIT} riwayat terbaru dari ${allRows.length} data.`));
   icons();
 }
 function historyItem(r) {
@@ -366,18 +392,33 @@ async function pollFoodLevel() {
     const j = await api('/api/food-level?code=' + encodeURIComponent(code));
     const value = $('foodLevel');
     const sub = $('foodLevelSub');
+    const distanceValue = $('foodDistance');
+    const condition = $('foodCondition');
+    const updated = $('foodUpdated');
+    const tankFill = $('foodTankFill');
+    const sensorState = $('foodSensorState');
     const warning = $('foodWarning');
     if (!j.ada) {
       value.textContent = '-';
       sub.textContent = 'Sensor belum mengirim data';
+      if (distanceValue) distanceValue.textContent = '-- cm';
+      if (condition) condition.textContent = 'Belum diketahui';
+      if (updated) updated.textContent = '--';
+      if (tankFill) tankFill.style.height = '0%';
+      if (sensorState) sensorState.innerHTML = '<span class="stateDot"></span>Menunggu sensor';
       warning.hidden = true;
       return;
     }
     const distance = Number(j.distance_cm);
-    value.innerHTML = `${num(distance)} <small>cm</small>`;
+    const percentage = Math.min(100, Math.max(0, distance));
+    value.innerHTML = `${num(percentage)} <small>%</small>`;
+    if (distanceValue) distanceValue.textContent = `${num(distance)} cm`;
+    if (condition) condition.textContent = percentage <= 17 ? 'Hampir habis' : 'Stok aman';
+    if (updated) updated.textContent = `${num(j.umur_s, 0)} dtk lalu`;
+    if (tankFill) tankFill.style.height = `${percentage}%`;
+    if (sensorState) sensorState.innerHTML = '<span class="stateDot online"></span>Sensor aktif';
     const marker = $('distanceMarker');
-    marker.style.left = `${Math.min(100, Math.max(0, distance))}%`;
-    marker.title = `${num(distance)} cm`;
+    if (marker) { marker.style.left = `${percentage}%`; marker.title = `${num(percentage)}%`; };
     warning.hidden = distance <= 17;
     sub.textContent = distance > 17
       ? `Makanan hampir habis · diperbarui ${num(j.umur_s, 0)} detik lalu`
@@ -395,6 +436,7 @@ async function poll() {
     pollFoodLevel();
 
     // Periksa deteksi objek mendekat dari sensor HC-SR04
+    renderMotion(j.motion);
     if (j.motion && j.motion.id) {
       const badge = $('motionBadge');
       const badgeText = $('motionBadgeText');
