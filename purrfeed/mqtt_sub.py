@@ -5,21 +5,28 @@ Topics: `purrfeed/{code}/food_level`, payload = jarak (cm) sebagai angka.
 import logging
 import os
 import threading
+import time
 
 import paho.mqtt.client as mqtt
+import requests
 
-from .live import set_food_level
+from .live import set_food_level, set_object_distance
 
 log = logging.getLogger(__name__)
 
 TOPIC_FOOD_LEVEL = "purrfeed/+/food_level"
+TOPIC_DISTANCE = "purrfeed/+/distance"
+MOTION_API_URL = os.getenv("PURRFEED_MOTION_API_URL", "http://127.0.0.1:5000/api/motion")
+TRIGGER_DISTANCE_CM = float(os.getenv("PURRFEED_TRIGGER_DISTANCE_CM", "20"))
+MOTION_COOLDOWN_SECONDS = float(os.getenv("PURRFEED_MOTION_COOLDOWN_SECONDS", "10"))
+_last_motion = {}
 _started = False
 
 
 def _on_connect(client, userdata, flags, rc, properties=None):
     if rc == 0 or str(rc) == "Success":
-        client.subscribe(TOPIC_FOOD_LEVEL)
-        log.info("[MQTT] subscribed %s", TOPIC_FOOD_LEVEL)
+        client.subscribe([(TOPIC_FOOD_LEVEL, 0), (TOPIC_DISTANCE, 0)])
+        log.info("[MQTT] subscribed %s and %s", TOPIC_FOOD_LEVEL, TOPIC_DISTANCE)
     else:
         log.warning("[MQTT] gagal konek broker, rc=%s", rc)
 
@@ -28,7 +35,7 @@ def _on_message(client, userdata, msg):
     try:
         distance_cm = float(msg.payload.decode().strip())
     except (ValueError, UnicodeDecodeError):
-        log.warning("[MQTT] payload food_level bukan angka: %r", msg.payload)
+        log.warning("[MQTT] payload sensor bukan angka: %r", msg.payload)
         return
     parts = msg.topic.split("/")
     if len(parts) != 3:
@@ -36,7 +43,24 @@ def _on_message(client, userdata, msg):
     code = parts[1].strip().upper()
     if not code or distance_cm <= 0:
         return
-    set_food_level(code, round(distance_cm, 1))
+
+    if msg.topic.endswith("/distance"):
+        set_object_distance(code, round(distance_cm, 1))
+        if distance_cm > TRIGGER_DISTANCE_CM:
+            return
+        now = time.time()
+        if now - _last_motion.get(code, 0) < MOTION_COOLDOWN_SECONDS:
+            return
+        _last_motion[code] = now
+        try:
+            requests.post(MOTION_API_URL, json={"code": code, "jarak_cm": round(distance_cm, 1)}, timeout=3)
+            log.info("[MQTT] objek mendekat %s: %.1f cm", code, distance_cm)
+        except requests.RequestException as exc:
+            log.warning("[MQTT] gagal meneruskan motion: %s", exc)
+        return
+
+    if msg.topic.endswith("/food_level"):
+        set_food_level(code, round(distance_cm, 1))
 
 
 def start():

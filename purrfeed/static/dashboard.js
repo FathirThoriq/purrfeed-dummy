@@ -30,7 +30,9 @@ function renderMotion(motion) {
   const active = Boolean(motion?.ada);
   card.classList.toggle('active', active);
   title.textContent = active ? 'Objek mendekat' : 'Menunggu objek';
-  detail.textContent = active && motion.jarak_cm != null ? `Jarak terdeteksi ${num(motion.jarak_cm)} cm` : 'Belum ada objek mendekat';
+  detail.textContent = motion?.jarak_cm != null
+    ? `Jarak aktual ${num(motion.jarak_cm)} cm${active ? '' : ` · pembacaan ${num(motion.umur_s, 0)} dtk lalu`}`
+    : 'Belum ada pembacaan sensor';
   state.textContent = active ? 'Terdeteksi' : 'Standby';
 }
 
@@ -410,10 +412,16 @@ async function pollFoodLevel() {
       return;
     }
     const distance = Number(j.distance_cm);
-    const percentage = Math.min(100, Math.max(0, distance));
+    // Sensor dipasang di atas dispenser: jarak kecil berarti pakan lebih penuh.
+    // Kalibrasi ini dapat disesuaikan dengan tinggi fisik dispenser.
+    const FULL_DISTANCE_CM = 5;
+    const EMPTY_DISTANCE_CM = 21;
+    const percentage = Math.min(100, Math.max(0,
+      ((EMPTY_DISTANCE_CM - distance) / (EMPTY_DISTANCE_CM - FULL_DISTANCE_CM)) * 100
+    ));
     value.innerHTML = `${num(percentage)} <small>%</small>`;
     if (distanceValue) distanceValue.textContent = `${num(distance)} cm`;
-    if (condition) condition.textContent = percentage <= 17 ? 'Hampir habis' : 'Stok aman';
+    if (condition) condition.textContent = percentage <= 17 ? 'menipis' : 'aman';
     if (updated) updated.textContent = `${num(j.umur_s, 0)} dtk lalu`;
     if (tankFill) tankFill.style.height = `${percentage}%`;
     if (sensorState) sensorState.innerHTML = '<span class="stateDot online"></span>Sensor aktif';
@@ -433,10 +441,15 @@ async function pollFoodLevel() {
 async function poll() {
   try {
     const j = await api('/api/latest?code=' + encodeURIComponent(code));
+    const objectDistance = await api('/api/object-distance?code=' + encodeURIComponent(code));
     pollFoodLevel();
 
-    // Periksa deteksi objek mendekat dari sensor HC-SR04
-    renderMotion(j.motion);
+    // Tampilkan pembacaan langsung sensor objek, terpisah dari event trigger.
+    const motion = objectDistance.ada
+      ? { ...(j.motion || {}), ada: Boolean(j.motion?.ada), jarak_cm: objectDistance.distance_cm, umur_s: objectDistance.umur_s }
+      : j.motion;
+    renderMotion(motion);
+
     if (j.motion && j.motion.id) {
       const badge = $('motionBadge');
       const badgeText = $('motionBadgeText');
